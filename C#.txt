@@ -1,0 +1,139 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading.Tasks;
+
+
+namespace Pocitacova
+{
+    internal class Program
+    {
+        static void Main(string[] args)
+        {
+            string host = "localhost";
+            int port = 9000;
+
+            TcpClient client = new TcpClient(host, port);
+
+            NetworkStream stream = client.GetStream();
+
+            StreamReader reader = new StreamReader(stream);
+            StreamWriter writer = new StreamWriter(stream)
+            {
+                AutoFlush = true,
+                NewLine = "\n"
+            };
+
+            Console.WriteLine("Connected to server!");
+            
+            while (true)
+            {
+                Console.WriteLine("\n1 - LIST");
+                Console.WriteLine("2 - GET");
+                Console.WriteLine("3 - UPLOAD");
+                Console.WriteLine("4 - DELETE");
+                Console.WriteLine("0 - EXIT");
+
+                string choice = Console.ReadLine();
+
+                switch (choice)
+                {
+                    case "1":
+                        ListFiles(writer, reader);
+                        break;
+
+                    case "2":
+                        Console.Write("File name: ");
+                        GetFile(writer, reader, stream, Console.ReadLine());
+                        break;
+
+                    case "3":
+                        Console.Write("Path: ");
+                        UploadFile(writer, reader, stream, Console.ReadLine());
+                        break;
+
+                    case "4":
+                        Console.Write("File name: ");
+                        DeleteFile(writer, reader, Console.ReadLine());
+                        break;
+
+                    case "0":
+                        client.Close();
+                        return;
+                }
+            }
+
+            client.Close();
+
+
+        }
+        static void ListFiles(StreamWriter writer, StreamReader reader)
+        {
+            writer.WriteLine("LIST");
+
+            string header = reader.ReadLine();
+            Console.WriteLine(header);
+
+            if (!header.StartsWith("200"))
+                return;
+
+            string[] parts = header.Split(' ');
+            int count = int.Parse(parts[2]);
+
+            for (int i = 0; i < count; i++)
+            {
+                string line = reader.ReadLine();
+                Console.WriteLine(line);
+            }
+        }
+        static void GetFile(StreamWriter writer, StreamReader reader, NetworkStream stream, string hash)
+        {
+            writer.WriteLine($"GET {hash}");
+
+            string header = reader.ReadLine();
+            Console.WriteLine(header);
+
+            if (!header.StartsWith("200"))
+                return;
+
+            string[] parts = header.Split(' ');
+            int length = int.Parse(parts[2]);
+
+            byte[] buffer = new byte[length];
+            int totalRead = 0;
+
+            while (totalRead < length)
+            {
+                int read = stream.Read(buffer, totalRead, length - totalRead);
+                if (read == 0) break;
+                totalRead += read;
+            }
+
+            File.WriteAllBytes(hash, buffer);
+            Console.WriteLine("File downloaded.");
+        }
+        static void UploadFile(StreamWriter writer, StreamReader reader, NetworkStream stream, string path)
+        {
+            byte[] data = File.ReadAllBytes(path);
+            string desc = Path.GetFileName(path);
+
+            writer.WriteLine($"UPLOAD {data.Length} {desc}");
+            stream.Write(data, 0, data.Length);
+
+            string response = reader.ReadLine();
+            Console.WriteLine(response);
+        }
+        static void DeleteFile(StreamWriter writer, StreamReader reader, string fileName)
+        {
+            writer.WriteLine($"DELETE {fileName}");
+
+            string response = reader.ReadLine();
+            Console.WriteLine(response);
+        }
+
+
+    }
+}
